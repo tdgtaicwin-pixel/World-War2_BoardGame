@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-select=none">
+    <title>Military Strategy Game - Fog of War (Fixed Patch)</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #2c3e50;
+            color: #ecf0f1;
+            margin: 0;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+        h2 { margin: 5px 0; font-size: 1.3rem; text-align: center; color: #ecf0f1; }
+        #status {
+            font-size: 0.95rem;
+            margin-bottom: 8px;
+            font-weight: bold;
+            color: #f1c40f;
+            text-align: center;
+            min-height: 24px;
+        }
+        
+        .pool-container {
+            width: 100%;
+            max-width: 420px;
+            background: #1a252f;
+            padding: 8px;
+            border-radius: 6px;
+            margin: 5px 0;
+            border: 2px dashed #415b76;
+        }
+        .pool-title { font-size: 0.8rem; margin-bottom: 5px; color: #bdc3c7; text-align: center; }
+        .unit-pool { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 5px; justify-content: center; }
+        .pool-item {
+            padding: 6px 10px; border-radius: 4px; font-size: 16px;
+            cursor: pointer; white-space: nowrap; color: white; position: relative;
+            display: flex; flex-direction: column; align-items: center; gap: 2px;
+        }
+        .pool-item span { font-size: 10px; opacity: 0.9; font-weight: bold; }
+        .pool-item .count {
+            position: absolute; top: -5px; right: -5px; background: #e74c3c;
+            color: white; border-radius: 50%; width: 16px; height: 16px;
+            font-size: 10px; display: flex; align-items: center; justify-content: center;
+        }
+        .pool-item.selected { outline: 3px solid #f1c40f; transform: scale(1.05); }
+
+        #board {
+            display: grid; 
+            grid-template-columns: repeat(6, 1fr); 
+            grid-template-rows: repeat(8, 1fr);    
+            width: 100%; max-width: 420px; 
+            height: calc(420px * 8 / 6); 
+            gap: 4px;
+            background-color: #34495e; padding: 6px; border-radius: 8px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+        .cell {
+            background-color: #bdc3c7; border-radius: 4px; display: flex;
+            flex-direction: column; justify-content: center; align-items: center;
+            font-size: 22px; cursor: pointer; user-select: none; color: #333;
+            text-align: center; border: 2px solid transparent; transition: background-color 0.15s;
+            position: relative;
+        }
+        .cell .unit-sub { font-size: 9px; font-weight: bold; margin-top: -1px; }
+        .cell .reveal-status { font-size: 7.5px; opacity: 0.85; margin-top: 1px; font-weight: normal; }
+        
+        .cell.deploy-zone-p1 { background-color: #a9cce3; }
+        .cell.selected { border: 2px solid #f1c40f; background-color: #f39c12 !important; color: white; }
+        .cell.valid-move { background-color: #2ecc71 !important; color: white; }
+        .cell.valid-artillery-target { background-color: #e74c3c !important; color: white; animation: pulse 1s infinite; }
+        
+        @keyframes pulse {
+            0% { opacity: 0.7; }
+            50% { opacity: 1; }
+            100% { opacity: 0.7; }
+        }
+
+        .cell.p1-unit { background-color: #2980b9 !important; color: white; border: 1px solid #3498db; }
+        .cell.p2-unit { background-color: #c0392b !important; color: white; border: 1px solid #e74c3c; }
+        .cell.p2-revealed { background-color: #962d22 !important; color: #f1c40f; border: 1px solid #c0392b; }
+        .cell.hidden-unit { background-color: #7f8c8d !important; color: #2c3e50; font-size: 22px; }
+        
+        #controls { margin-top: 10px; width: 100%; max-width: 420px; display: flex; justify-content: center; }
+        .btn {
+            background-color: #2ecc71; color: white; border: none; padding: 12px 20px;
+            font-size: 1rem; font-weight: bold; border-radius: 5px; cursor: pointer; width: 100%; display: none;
+        }
+        
+        #battle-log {
+            margin-top: 10px; width: 100%; max-width: 420px; height: 110px;
+            background-color: #1a252f; border-radius: 4px; padding: 8px;
+            overflow-y: auto; font-size: 0.8rem; border: 1px solid #415b76;
+        }
+        .log-entry { margin-bottom: 4px; border-bottom: 1px solid #2c3e50; padding-bottom: 2px; }
+
+        #cutscene-overlay {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(0, 0, 0, 0.85); z-index: 1000;
+            justify-content: center; align-items: center; padding: 20px;
+        }
+        .cutscene-box {
+            background-color: #1a252f; border: 3px solid #f1c40f; width: 100%; max-width: 360px;
+            border-radius: 10px; padding: 20px; text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            animation: popIn 0.3s ease-out;
+        }
+        @keyframes popIn { from { transform: scale(0.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        .cutscene-title { font-size: 1.8rem; font-weight: bold; color: #f1c40f; margin-bottom: 5px; }
+        .cutscene-subtitle { font-size: 1.1rem; color: #e74c3c; margin-bottom: 15px; letter-spacing: 1px; font-weight: bold; }
+        .versus-container { display: flex; justify-content: space-around; align-items: center; margin: 15px 0; }
+        .vs-card {
+            width: 95px; height: 95px; border-radius: 8px; display: flex; flex-direction: column;
+            justify-content: center; align-items: center; font-size: 32px; color: white; font-weight: bold;
+            position: relative;
+        }
+        .vs-card span { font-size: 11px; margin-top: 5px; }
+        .vs-card.p1-side { background-color: #2980b9; border: 2px solid #3498db; }
+        .vs-card.p2-side { background-color: #c0392b; border: 2px solid #e74c3c; }
+        .vs-text { font-size: 1.5rem; font-style: italic; color: #bdc3c7; font-weight: bold; }
+        
+        .win-badge {
+            position: absolute; top: -10px; background-color: #2ecc71; color: white;
+            font-size: 12px; padding: 2px 8px; border-radius: 10px; font-weight: bold;
+            border: 2px solid #fff; box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+        }
+
+        .cutscene-desc { font-size: 0.95rem; margin-bottom: 20px; color: #ecf0f1; line-height: 1.4; text-align: left; background: #2c3e50; padding: 10px; border-radius: 5px; }
+        .cutscene-btn {
+            background-color: #2ecc71; color: white; border: none; padding: 12px 30px;
+            font-size: 1rem; font-weight: bold; border-radius: 5px; cursor: pointer; width: 100%;
+        }
+<style>
+    /* ปรับแต่งให้ Battle Log ตัวจริง ลอยเด่นและค้างอยู่บนหน้าจอ */
+    #battle-log {
+        position: relative; /* เพื่อให้ปุ่มปิดอิงตำแหน่ง */
+        height: auto !important; /* ปลดล็อกความสูง */
+        max-height: 250px !important; /* ขยายให้ยาวขึ้นเพื่อให้อ่านง่าย */
+        border: 2px solid #f1c40f !important; /* เพิ่มขอบสีทองให้สังเกตง่าย */
+        box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+    }
+
+    /* สร้างปุ่มสำหรับกดเคลียร์ Log เพื่อเล่นรอบต่อไป */
+    .clear-log-btn {
+        display: block;
+        width: 100%;
+        background-color: #e74c3c;
+        color: white;
+        border: none;
+        padding: 6px;
+        font-size: 0.85rem;
+        font-weight: bold;
+        border-radius: 4px;
+        cursor: pointer;
+        margin-top: 5px;
+        text-align: center;
+    }
+    .clear-log-btn:hover { background-color: #c0392b; }
+
+    /* ปุ่มทางลัดสำหรับกดก๊อปปี้ Log ทันทีไม่ต้องลากคลุม */
+    .copy-log-shortcut {
+        display: block;
+        width: 100%;
+        background-color: #2ecc71;
+        color: white;
+        border: none;
+        padding: 6px;
+        font-size: 0.85rem;
+        font-weight: bold;
+        border-radius: 4px;
+        cursor: pointer;
+        margin-top: 5px;
+        text-align: center;
+    }
+    .copy-log-shortcut:hover { background-color: #27ae60; }
+</style>
+
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+    const originalLog = document.getElementById('battle-log');
+    
+    if (originalLog) {
+        // 1. ดักจับและหยุดการล้างข้อมูล Log ของระบบเกมเดิม
+        // ใช้ MutationObserver เพื่อคอยเฝ้าดูว่าถ้าเนื้อหาใน Log ถูกสั่งลบ/สั่งเคลียร์ หรือมีนาทีที่เกมจบแล้วจะรีเซ็ต
+        let savedContent = "";
+        
+        const observer = new MutationObserver((mutations) => {
+            // ถ้าระบบเกมพยายามเคลียร์ช่อง Log ให้ว่างเปล่า ("") หรือเปลี่ยนเกมใหม่
+            if (originalLog.innerHTML.trim() === "" && savedContent !== "") {
+                // บังคับเอาเนื้อหา Log ล่าสุดที่อุตส่าห์เก็บไว้ กลับมาใส่คืนที่เดิม! เพื่อไม่ให้มันหายไป
+                observer.disconnect(); // ปิดชั่วคราวเพื่อไม่ให้เกิดลูปนรก
+                originalLog.innerHTML = savedContent;
+                attachLogButtons(); // ใส่ปุ่มกลับเข้าไปใหม่
+                observer.observe(originalLog, { childList: true, subtree: true });
+            } else {
+                // ถ้าเป็นการเพิ่ม Log ปกติ ให้บันทึกเก็บไว้ตลอดเวลา
+                // และเช็กว่ามีปุ่มหรือยัง ถ้าไม่มีให้เติมปุ่มลงไปท้าย Log
+                if (!originalLog.querySelector('.clear-log-btn')) {
+                    savedContent = originalLog.innerHTML;
+                    attachLogButtons();
+                }
+            }
+        });
+
+        // ฟังก์ชันสร้างปุ่ม "ก๊อปปี้" และ "ปุ่มล้าง Log เพื่อเริ่มใหม่"
+        function attachLogButtons() {
+            if (originalLog.querySelector('.clear-log-btn')) return; // ถ้ามีปุ่มอยู่แล้วไม่ต้องสร้างซ้ำ
+
+            // สร้างปุ่ม Copy
+            const copyBtn = document.createElement('button');
+            copyBtn.className = 'copy-log-shortcut';
+            copyBtn.type = 'button';
+            copyBtn.innerText = '📋 คลิกเดียวคัดลอก Log ทั้งหมด';
+            copyBtn.onclick = function(e) {
+                e.stopPropagation();
+                // คัดลอกข้อความทั้งหมด โดยไม่เอาข้อความบนปุ่ม
+                const cleanText = originalLog.innerText
+                    .replace('📋 คลิกเดียวคัดลอก Log ทั้งหมด', '')
+                    .replace('❌ เคลียร์ Log นี้ (เพื่อเริ่มเกมถัดไป)', '');
+                
+                navigator.clipboard.writeText(cleanText.trim()).then(() => {
+                    copyBtn.innerText = '✅ คัดลอกเข้า Clipboard เรียบร้อย!';
+                    setTimeout(() => { copyBtn.innerText = '📋 คลิกเดียวคัดลอก Log ทั้งหมด'; }, 2000);
+                }).catch(() => {
+                    alert('เบราว์เซอร์บล็อกการก๊อปปี้อัตโนมัติ กรุณาลากคลุมดำเพื่อก๊อปปี้เองครับ');
+                });
+            };
+
+            // สร้างปุ่มเคลียร์เพื่อเริ่มเกมใหม่ (กากบาท/ปิด)
+            const clearBtn = document.createElement('button');
+            clearBtn.className = 'clear-log-btn';
+            clearBtn.type = 'button';
+            clearBtn.innerText = '❌ เคลียร์ Log นี้ (เพื่อเริ่มเกมถัดไป)';
+            clearBtn.onclick = function(e) {
+                e.stopPropagation();
+                if (confirm('คุณวิเคราะห์ Log เสร็จแล้ว และต้องการเคลียร์เพื่อเริ่มเกมถัดไปใช่ไหม?')) {
+                    observer.disconnect(); // หยุดดักจับชั่วคราว
+                    savedContent = "";
+                    originalLog.innerHTML = ""; // ล้าง Log ให้ว่างเพื่อให้เกมรันต่อได้สมบูรณ์
+                    window.location.reload(); // รีโหลดเพื่อเริ่มเกมใหม่แบบสะอาดๆ
+                }
+            };
+
+            originalLog.appendChild(copyBtn);
+            originalLog.appendChild(clearBtn);
+        }
+
+        // เริ่มต้นทำงานดักจับ Log
+        observer.observe(originalLog, { childList: true, subtree: true });
+        attachLogButtons();
+    }
+});
+</script>
+        
+        
+    </style>
+</head>
+<body>
+
+    <h2>กลยุทธ์ทหารซ่อนรูป: Fog of War Patch V2</h2>
+    <div id="status">กำลังโหลดเกม...</div>
+    
+    <div id="board"></div>
+
+    <div id="pool-p1-container" class="pool-container">
+        <div class="pool-title">คลังยูนิตของคุณ (ฝ่ายน้ำเงิน 🔵)</div>
+        <div id="pool-p1" class="unit-pool"></div>
+    </div>
+
+    <div id="controls">
+        <button id="action-btn" class="btn" onclick="startBattlePhase()">เปิดฉากสงคราม!</button>
+    </div>
+
+    <div id="battle-log">
+        <div class="log-entry" style="color: #aaa;">ระบบ: จัดตั้งแนวรบ วางธงหลัก 🚩 และทหารของคุณลงในเขตแดนน้ำเงินด้านล่างสุด</div>
+    </div>
+
+    <div id="cutscene-overlay">
+        <div class="cutscene-box">
+            <div class="cutscene-title">ENGAGEMENT</div>
+            <div id="cutscene-sub" class="cutscene-subtitle">REPORT</div>
+            <div class="versus-container">
+                <div id="cs-attacker" class="vs-card">🪖<span>ฝ่ายรุก</span></div>
+                <div class="vs-text">VS</div>
+                <div id="cs-defender" class="vs-card">🚀<span>ฝ่ายรับ</span></div>
+            </div>
+            <div id="cutscene-desc" class="cutscene-desc">รายงานสถานการณ์ยุทธวิธี</div>
+            <button class="cutscene-btn" onclick="closeCutscene()">ดำเนินการต่อ</button>
+        </div>
+    </div>
+
+<script>
+const BOARD_ROWS = 8; 
+const BOARD_COLS = 6; 
+let boardState = [];
+let gamePhase = 'DEPLOY_P1';
+let turn = 1; 
+let selectedPoolUnit = null;
+let selectedPiece = null;
+let validMoves = [];
+let validArtilleryTargets = []; 
+let postCutsceneCallback = null;
+let flagCapturedWinner = null; 
+
+let aiMemory = Array(BOARD_ROWS).fill(null).map(() => Array(BOARD_COLS).fill(null));
+
+const UNIT_TYPES = {
+    FLG: { name: 'ธงชัย', icon: '🚩', code: 'FLG' },
+    TANK: { name: 'รถถัง', icon: '🪖', code: 'TANK', color: '#2c3e50' },
+    INF: { name: 'พลปืน', icon: '🎖️', code: 'INF', color: '#27ae60' },
+    ART: { name: 'ปืนใหญ่', icon: '🚀', code: 'ART', color: '#d35400' },
+    ENG: { name: 'ช่าง', icon: '🛠️', code: 'ENG', color: '#8e44ad' },
+    BMB: { name: 'ระเบิด', icon: '💣', code: 'BMB', color: '#7f8c8d' }
+};
+
+let p1Inventory = { FLG: 1, TANK: 2, ART: 2, INF: 3, ENG: 1, BMB: 2 };
+
+function initGame() {
+    boardState = Array(BOARD_ROWS).fill(null).map(() => Array(BOARD_COLS).fill(null));
+    aiMemory = Array(BOARD_ROWS).fill(null).map(() => Array(BOARD_COLS).fill(null));
+    flagCapturedWinner = null;
+    selectedPiece = null;
+    validMoves = [];
+    validArtilleryTargets = [];
+
+    const p2Units = ['FLG', 'TANK', 'TANK', 'ART', 'ART', 'INF', 'INF', 'INF', 'ENG', 'BMB', 'BMB'];
+    shuffleArray(p2Units);
+    let idx = 0;
+    for(let r=0; r<2; r++) {
+        for(let c=0; c<BOARD_COLS; c++) {
+            if(idx < p2Units.length) {
+                boardState[r][c] = { player: 2, type: p2Units[idx++], revealed: false, aimingTarget: null };
+            }
+        }
+    }
+    renderPools();
+    renderBoard();
+    updateStatus();
+}
+
+function shuffleArray(array) {
+    for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+    }
+}
+
+function renderPools() {
+    const poolEl = document.getElementById('pool-p1');
+    poolEl.innerHTML = '';
+    if (gamePhase === 'BATTLE') {
+        document.getElementById('pool-p1-container').style.display = 'none';
+        return;
+    }
+    Object.keys(p1Inventory).forEach(key => {
+        const count = p1Inventory[key];
+        if (count > 0) {
+            const item = document.createElement('div');
+            item.classList.add('pool-item');
+            item.style.backgroundColor = UNIT_TYPES[key].color;
+            item.innerHTML = `${UNIT_TYPES[key].icon} <span>${UNIT_TYPES[key].name}</span>`;
+            
+            const countBadge = document.createElement('div');
+            countBadge.classList.add('count');
+            countBadge.innerText = count;
+            item.appendChild(countBadge);
+
+            if (selectedPoolUnit === key) item.classList.add('selected');
+            item.addEventListener('click', () => { selectedPoolUnit = key; renderPools(); });
+            poolEl.appendChild(item);
+        }
+    });
+}
+
+function renderBoard() {
+    const boardEl = document.getElementById('board');
+    boardEl.innerHTML = '';
+    
+    for (let r = 0; r < BOARD_ROWS; r++) {
+        for (let c = 0; c < BOARD_COLS; c++) {
+            const cell = document.createElement('div');
+            cell.classList.add('cell');
+            const unit = boardState[r][c];
+            
+            if (gamePhase === 'DEPLOY_P1' && r >= 6 && r <= 7) cell.classList.add('deploy-zone-p1');
+
+            if (unit) {
+                if (unit.player === 1) {
+                    cell.classList.add('p1-unit');
+                    let subText = UNIT_TYPES[unit.type].name;
+                    if (unit.aimingTarget) subText += " (เล็ง)";
+                    
+                    let hiddenStatusText = unit.revealed ? 
+                        `<div class="reveal-status" style="color:#ffcc00;">⚠️ ข้าศึกรู้แล้ว</div>` : 
+                        `<div class="reveal-status" style="color:#b3e5fc;">👤 พรางตัว</div>`;
+                    
+                    if (gamePhase === 'BATTLE' && (unit.type === 'FLG' || unit.type === 'BMB')) {
+                        if (!hasFriendlyEngineerAdjacent(r, c, 1)) {
+                            hiddenStatusText = `<div class="reveal-status" style="color:#ef9a9a;">🔒 ล็อกอยู่</div>`;
+                        }
+                    }
+
+                    cell.innerHTML = `${UNIT_TYPES[unit.type].icon}<div class="unit-sub">${subText}</div>${hiddenStatusText}`;
+                } else {
+                    if (unit.revealed) {
+                        cell.classList.add('p2-revealed');
+                        cell.innerHTML = `${UNIT_TYPES[unit.type].icon}<div class="unit-sub" style="color:#ffcdd2">${UNIT_TYPES[unit.type].name}</div>`;
+                    } else {
+                        cell.classList.add('hidden-unit');
+                        cell.innerText = '❓';
+                    }
+                }
+            }
+            
+            if (selectedPiece && selectedPiece.r === r && selectedPiece.c === c) cell.classList.add('selected');
+            if (validMoves.some(m => m.r === r && m.c === c)) cell.classList.add('valid-move');
+            if (validArtilleryTargets.some(m => m.r === r && m.c === c)) cell.classList.add('valid-artillery-target');
+            
+            cell.addEventListener('click', () => handleCellClick(r, c));
+            boardEl.appendChild(cell);
+        }
+    }
+}
+
+function hasFriendlyEngineerAdjacent(r, c, playerCode) {
+    for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+            if (dr === 0 && dc === 0) continue;
+            const nr = r + dr; const nc = c + dc;
+            if (nr >= 0 && nr < BOARD_ROWS && nc >= 0 && nc < BOARD_COLS) {
+                const adjUnit = boardState[nr][nc];
+                // ป้องกันสับสนค่าย: ต้องเป็นทหารช่างของผู้เล่นฝั่งเดียวกันเท่านั้น
+                if (adjUnit && adjUnit.player === playerCode && adjUnit.type === 'ENG') {
+                    return { r: nr, c: nc }; 
+                }
+            }
+        }
+    }
+    return null;
+}
+
+function handleCellClick(r, c) {
+    if (turn === 2) return; 
+
+    if (gamePhase === 'DEPLOY_P1') {
+        if (boardState[r][c] && boardState[r][c].player === 1) {
+            const removedType = boardState[r][c].type;
+            p1Inventory[removedType]++;
+            boardState[r][c] = null;
+            selectedPoolUnit = removedType;
+            renderPools(); renderBoard(); checkDeployReady();
+            return;
+        }
+        if (!selectedPoolUnit || r < 6) return; 
+        if (!boardState[r][c]) {
+            boardState[r][c] = { player: 1, type: selectedPoolUnit, revealed: false, aimingTarget: null };
+            p1Inventory[selectedPoolUnit]--;
+            if (p1Inventory[selectedPoolUnit] === 0) selectedPoolUnit = null;
+            renderPools(); renderBoard(); checkDeployReady();
+        }
+        return;
+    }
+
+    if (gamePhase === 'BATTLE') {
+        const isArtilleryStrikeAction = validArtilleryTargets.some(m => m.r === r && m.c === c);
+        if (isArtilleryStrikeAction && selectedPiece) {
+            assignArtilleryAim(selectedPiece.r, selectedPiece.c, r, c);
+            return;
+        }
+
+        const isMoveAction = validMoves.some(m => m.r === r && m.c === c);
+        if (isMoveAction && selectedPiece) {
+            executeMove(selectedPiece.r, selectedPiece.c, r, c);
+            return;
+        }
+        
+        const unit = boardState[r][c];
+        if (unit && unit.player === 1) {
+            if (unit.type === 'FLG' || unit.type === 'BMB') {
+                const engPos = hasFriendlyEngineerAdjacent(r, c, 1);
+                if (!engPos) {
+                    selectedPiece = null; validMoves = []; renderBoard();
+                    return; 
+                }
+            }
+            
+            selectedPiece = { r, c };
+            calculateValidActions(r, c);
+            renderBoard();
+        } else {
+            selectedPiece = null;
+            validMoves = [];
+            validArtilleryTargets = [];
+            renderBoard();
+        }
+    }
+}
+
+function checkDeployReady() {
+    const btn = document.getElementById('action-btn');
+    const totalLeft = Object.values(p1Inventory).reduce((a,b)=>a+b, 0);
+    btn.style.display = (totalLeft === 0) ? 'block' : 'none';
+}
+
+function startBattlePhase() {
+    flagCapturedWinner = null;
+    gamePhase = 'BATTLE';
+    document.getElementById('action-btn').style.display = 'none';
+    document.getElementById('battle-log').innerHTML = '<div class="log-entry" style="color: #2ecc71;">🏁 MISSION STARTED: ทหารช่างพึ่งพาวัตถุ รถถังทะลวงค่ายเปิดฉาก!</div>';
+    turn = 1;
+    updateStatus();
+    renderPools();
+    renderBoard();
+}
+
+function updateStatus() {
+    const statusEl = document.getElementById('status');
+    if (gamePhase === 'DEPLOY_P1') statusEl.innerText = 'จัดทัพแนวลึก: วางหน่วยรบในแนวรับสีฟ้าด้านล่าง';
+    else statusEl.innerText = `สนามรบ: ${turn === 1 ? '🔵 COMMANDER TURN' : '🤖 AI PROCESSING...'}`;
+}
+
+function calculateValidActions(r, c) {
+    validMoves = [];
+    validArtilleryTargets = [];
+    const unit = boardState[r][c];
+    if (!unit) return;
+
+    if (unit.type === 'FLG' || unit.type === 'BMB') {
+        const engPos = hasFriendlyEngineerAdjacent(r, c, unit.player);
+        if (engPos) {
+            for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                    if (dr === 0 && dc === 0) continue;
+                    const nr = engPos.r + dr; const nc = engPos.c + dc;
+                    if (nr >= 0 && nr < BOARD_ROWS && nc >= 0 && nc < BOARD_COLS) {
+                        if (!boardState[nr][nc]) {
+                            validMoves.push({ r: nr, c: nc });
+                        }
+                    }
+                }
+            }
+        }
+        return; 
+    }
+
+        if (unit.type === 'ART') {
+        // 1. แยก directions สำหรับการเดิน (8 ทิศทาง เทิร์นละช่อง)
+        const moveDirections = [
+            {r:-1,c:0}, {r:1,c:0}, {r:0,c:-1}, {r:0,c:1},
+            {r:-1,c:-1}, {r:-1,c:1}, {r:1,c:-1}, {r:1,c:1}
+        ];
+        moveDirections.forEach(d => {
+            const nr = r + d.r; const nc = c + d.c;
+            if (nr >= 0 && nr < BOARD_ROWS && nc >= 0 && nc < BOARD_COLS && !boardState[nr][nc]) {
+                validMoves.push({ r: nr, c: nc });
+            }
+        });
+
+        // 2. แยก directions สำหรับการยิงปืนใหญ่ (4 ทิศทางหลัก ระยะ 2-4 ช่อง คงเดิม)
+        const attackDirections = [{r:-1,c:0}, {r:1,c:0}, {r:0,c:-1}, {r:0,c:1}];
+        attackDirections.forEach(d => {
+            for (let i = 2; i <= 4; i++) {
+                const tr = r + d.r * i; const tc = c + d.c * i;
+                if (tr >= 0 && tr < BOARD_ROWS && tc >= 0 && tc < BOARD_COLS) {
+                    validArtilleryTargets.push({ r: tr, c: tc });
+                } else break;
+            }
+        });
+    }
+
+    if (unit.type === 'ENG') {
+        for (let dr = -1; dr <= 1; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+                if (dr === 0 && dc === 0) continue;
+                const nr = r + dr; const nc = c + dc;
+                if (nr >= 0 && nr < BOARD_ROWS && nc >= 0 && nc < BOARD_COLS) {
+                    const target = boardState[nr][nc];
+                    if (!target || target.player !== unit.player) {
+                        validMoves.push({ r: nr, c: nc });
+                    }
+                }
+            }
+        }
+    }
+
+    if (unit.type === 'INF') {
+        const directions8 = [
+            {r:-1,c:0},{r:1,c:0},{r:0,c:-1},{r:0,c:1},
+            {r:-1,c:-1},{r:-1,c:1},{r:1,c:-1},{r:1,c:1}
+        ];
+        directions8.forEach(d => {
+            for (let i = 1; i <= 2; i++) {
+                const nr = r + d.r * i; const nc = c + d.c * i;
+                if (nr >= 0 && nr < BOARD_ROWS && nc >= 0 && nc < BOARD_COLS) {
+                    const target = boardState[nr][nc];
+                    if (!target) {
+                        validMoves.push({ r: nr, c: nc });
+                    } else {
+                        if (target.player !== unit.player) validMoves.push({ r: nr, c: nc });
+                        break;
+                    }
+                } else break;
+            }
+        });
+    }
+
+    if (unit.type === 'TANK') {
+        const directions = [{r:-1,c:0}, {r:1,c:0}, {r:0,c:-1}, {r:0,c:1}];
+        directions.forEach(d => {
+            for (let i = 1; i <= 4; i++) {
+                const nr = r + d.r * i; const nc = c + d.c * i;
+                if (nr >= 0 && nr < BOARD_ROWS && nc >= 0 && nc < BOARD_COLS) {
+                    const target = boardState[nr][nc];
+                    if (!target) {
+                        validMoves.push({ r: nr, c: nc });
+                    } else {
+                        if (target.player !== unit.player) validMoves.push({ r: nr, c: nc });
+                        break;
+                    }
+                } else break;
+            }
+        });
+    }
+}
+
+function checkIsEntrenched(r, c, playerCode) {
+    for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+            if (dr === 0 && dc === 0) continue;
+            const nr = r + dr; const nc = c + dc;
+            if (nr >= 0 && nr < BOARD_ROWS && nc >= 0 && nc < BOARD_COLS) {
+                const friend = boardState[nr][nc];
+                if (friend && friend.player === playerCode) return true;
+            }
+        }
+    }
+    return false;
+}
+
+function resolveBattle(att, def, defR, defC) {
+    if (def.type === 'FLG') return 1; 
+    
+    if (att.type === 'ENG') {
+        if (def.type === 'ART') return 99; 
+        if (def.type === 'BMB') return 88; 
+        return -1; 
+    }
+    
+    if (def.type === 'ENG') {
+        if (att.type === 'ART') return -1; 
+        return 1; 
+    }
+
+    if (def.type === 'BMB') return 0; 
+    if (def.type === 'ART') return 1; 
+    
+    if (att.type === 'TANK' && def.type === 'INF') return 1;
+
+    if (def.type === 'INF') {
+        const entrenched = checkIsEntrenched(defR, defC, def.player);
+        if (entrenched && att.type === 'INF') {
+            return -1; 
+        } else {
+            return 1; 
+        }
+    }
+
+    if (att.type === def.type) return 0; 
+    if (att.type === 'INF' && def.type === 'ART') return 1;
+
+    return -1;
+}
+
+function assignArtilleryAim(fromR, fromC, targetR, targetC) {
+    const art = boardState[fromR][fromC];
+    art.aimingTarget = { r: targetR, c: targetC };
+
+    const logEl = document.getElementById('battle-log');
+    const entry = document.createElement('div'); entry.classList.add('log-entry');
+    entry.style.color = '#f1c40f';
+    entry.innerHTML = `📡 [คุณ] ดำเนินกลยุทธ์ลับ: สั่งปืนใหญ่พรางตัวล็อกพิกัดในความเงียบ...`;
+    logEl.insertBefore(entry, logEl.firstChild);
+
+    selectedPiece = null; validMoves = []; validArtilleryTargets = [];
+    finalizeTurn();
+}
+
+function triggerBattleCutscene(att, def, result, onComplete) {
+    const overlay = document.getElementById('cutscene-overlay');
+    const attCard = document.getElementById('cs-attacker');
+    const defCard = document.getElementById('cs-defender');
+    const subTitle = document.getElementById('cutscene-sub');
+    const descEl = document.getElementById('cutscene-desc');
+    
+    const oldBadges = document.querySelectorAll('.win-badge');
+    oldBadges.forEach(b => b.remove());
+
+    attCard.className = `vs-card ${att.player === 1 ? 'p1-side' : 'p2-side'}`;
+    attCard.innerHTML = `${UNIT_TYPES[att.type].icon}<span>${att.player === 1 ? 'YOU (ATK)' : 'AI (ATK)'}</span>`;
+    
+    defCard.className = `vs-card ${def.player === 1 ? 'p1-side' : 'p2-side'}`;
+    defCard.innerHTML = `${UNIT_TYPES[def.type].icon}<span>${def.player === 1 ? 'YOU (DEF)' : 'AI (DEF)'}</span>`;
+    
+    let storyText = "";
+    const attackerName = `${att.player === 1 ? '🔵 ฝ่ายคุณ' : '🔴 ฝ่าย AI'} (${UNIT_TYPES[att.type].name})`;
+    const defenderName = `${def.player === 1 ? '🔵 ฝ่ายคุณ' : '🔴 ฝ่าย AI'} (${UNIT_TYPES[def.type].name})`;
+
+    if (result === 1 || result === 99 || result === 88) {
+        subTitle.innerText = att.player === 1 ? "WIN" : "LOSE";
+        const badge = document.createElement('div'); badge.classList.add('win-badge'); badge.innerText = 'WIN';
+        attCard.appendChild(badge);
+        
+        if (def.type === 'FLG') storyText = `🎯 ยึดชัยภูมิหลักสำเร็จ! ${attackerName} บุกทะลวงเด็ดหัวศูนย์บัญชาการธงหลักของศัตรูลงได้ราบคาบ`;
+        else if (result === 99) storyText = `🛠️ ➡️ 🚀 พลิกผันสมรภูมิ! หน่วยทหารช่าง ${attackerName} แทรกซึมเข้าจุดบอดระยะประชิด ยึดสถานีควบคุมและผันตัวเข้าประจำการเป็นพลปืนใหญ่จำเป็นฝั่งตนเองทันที!`;
+        else if (result === 88) storyText = `🛠️ 💣 ถอดชนวนสมบูรณ์แบบ! ทหารช่างเทคนิค ${attackerName} บุกเข้ากู้ระเบิดอย่างระมัดระวัง พร้อมทำการสลับเปลี่ยนแผงวงจรดักหน้าฝั่งตรงข้ามโดยตัวเองปลอดภัย!`;
+        else if (att.type === 'TANK' && def.type === 'INF') storyText = `💥 ทะลวงค่ายบังเกอร์แตกพ่าย! ยานเกราะรถถังหนัก ${attackerName} พุ่งเข้าชนบดขยี้กองกำลังทหารราบ ${defenderName} ต่อให้ตั้งแนวบังเกอร์สนามเพาะก็ต้านตีนตะขาบไม่อยู่!`;
+        else if (att.type === 'INF' && def.type === 'ENG') storyText = `🎖️ สังหารตัดกำลังช่าง! กองกำลังทหารราบ ${attackerName} บุกยิงกวาดล้างหน่วยช่างเทคนิค ${defenderName} ที่ไม่มีอาวุธหนักป้องกันตัวจนสิ้นซาก!`;
+        else if (att.type === 'TANK' && def.type === 'ENG') storyText = `🪖 ยานเกราะหนักขยี้ช่างเทคนิค! ${attackerName} ขับพุ่งชนทหารช่าง ${defenderName} ดับอนาถคาสนามรบ`;
+        else if (def.type === 'INF') storyText = `🎯 ลอบโจมตีเปิดโล่ง! ${attackerName} ตลบหลังจู่โจมหน่วยทหารราบโดดเดี่ยว ${defenderName} ที่ไม่มีค่ายแนวหนุนสวนกลับ ดับคาที่!`;
+        else storyText = `⚔️ การจู่โจมรวดเร็วมีชัย! ${attackerName} ทำลายหน่วยเคลื่อนไหวของ ${defenderName} ลงได้สำเร็จ`;
+    } else if (result === -1) {
+        subTitle.innerText = att.player === 1 ? "LOSE" : "WIN";
+        const badge = document.createElement('div'); badge.classList.add('win-badge'); badge.innerText = 'WIN';
+        defCard.appendChild(badge);
+
+        if (def.type === 'INF' && att.type === 'INF') storyText = `🛡️ ค่ายตั้งรับสนามเพาะมีชัย! ${attackerName} พยายามบุกเข้าแนวรบ แต่พลทหารราบฝั่งตั้งรับ ${defenderName} มีพรรคพวกประสานแนวกระสุนแน่นหนา ยิงสวนกลับทหารราบข้าศึกจนแตกพ่าย!`;
+        else if (att.type === 'ENG' && (def.type === 'INF' || def.type === 'TANK')) storyText = `❌ บุกทะล่อทะล่าเกินตัว! หน่วยทหารช่าง ${attackerName} ไร้อาวุธประจัญบาน พยายามบุกเข้าหาหน่วยรบสายหลักข้าศึกอย่าง ${defenderName} จึงถูกสอยร่วงยับเยินก่อนได้ทำหน้าที่!`;
+        else storyText = `🛡️ ค่ายตั้งรับแข็งแกร่ง! ฝ่ายป้องกัน ${defenderName} จัดระเบียบยุทธวิธีกวาดล้างกลุ่มของ ${attackerName} จนแตกพ่าย`;
+    } else {
+        subTitle.innerText = "DRAW / ELIMINATED";
+        if (def.type === 'BMB') storyText = `💥 ระเบิดวินาศพินาศคู่! ${attackerName} เดินทะเล่อทะล่าเหยียบโดนกับระเบิดทำลายล้างสูง ${defenderName} ส่งผลให้แรงอัดทำลายล้างทั้งสองหน่วยหายไปจากกระดานพร้อมกัน!`;
+        else storyText = `💀 ดวลกระสุนแลกชีวิต! ทั้งหน่วย ${attackerName} และ ${defenderName} สาดกระสุนปะทะระยะเผาขน สิ้นกำลังพลแตกดับคู่ทั้งสองฝ่าย`;
+    }
+
+    descEl.innerHTML = storyText;
+    overlay.style.display = 'flex';
+    postCutsceneCallback = onComplete;
+}
+
+function triggerArtilleryStrikeCutscene(art, targetUnit, targetR, targetC, onComplete) {
+    const overlay = document.getElementById('cutscene-overlay');
+    const attCard = document.getElementById('cs-attacker');
+    const defCard = document.getElementById('cs-defender');
+    const subTitle = document.getElementById('cutscene-sub');
+    const descEl = document.getElementById('cutscene-desc');
+    
+    const oldBadges = document.querySelectorAll('.win-badge');
+    oldBadges.forEach(b => b.remove());
+
+    attCard.className = `vs-card ${art.player === 1 ? 'p1-side' : 'p2-side'}`;
+    attCard.innerHTML = `🚀<span>${art.player === 1 ? 'YOU (ART)' : 'AI (ART)'}</span>`;
+    
+    const badge = document.createElement('div'); badge.classList.add('win-badge'); badge.innerText = 'WIN';
+    attCard.appendChild(badge);
+
+    let storyText = "";
+    const attackerName = art.player === 1 ? "🔵 ปืนใหญ่ของคุณ" : "🔴 ปืนใหญ่ข้าศึก";
+
+    if (targetUnit) {
+        defCard.className = `vs-card ${targetUnit.player === 1 ? 'p1-side' : 'p2-side'}`;
+        defCard.innerHTML = `${UNIT_TYPES[targetUnit.type].icon}<span>${targetUnit.player === 1 ? 'YOU' : 'AI'}</span>`;
+        subTitle.innerText = art.player === 1 ? "WIN" : "LOSE";
+
+        if (targetUnit.type === 'TANK') {
+            storyText = `🚀💥 ถล่มจากระยะนอกสายตา! ${attackerName} สั่งลั่นไกปูพรม กระสุนวิถีโค้งตกใส่กองทัพรถถังอย่างแม่นยำ ทำลายยานเกราะหนักลงได้ก่อนจะรุกคืบเข้าประชิด!`;
+        } else {
+            storyText = `🚀💥 วิถีสังหารแม่นยำ! ${attackerName} คำนวณพิกัดปล่อยกระสุนลงสู่เป้าหมาย ส่งผลให้หน่วย ${UNIT_TYPES[targetUnit.type].name} ของฝั่งตรงข้ามที่หลบหนีไม่ทันโดนแรงระเบิดทำลายสิ้นซาก!`;
+        }
+    } else {
+        defCard.className = `vs-card`;
+        defCard.style.backgroundColor = "#7f8c8d";
+        defCard.innerHTML = `💨<span>ว่างเปล่า</span>`;
+        subTitle.innerText = "MISSED";
+        storyText = `💨 กระสุนปืนใหญ่ตกสู่ความว่างเปล่า! ${attackerName} ลั่นไกใส่พิกัดเล็งเดิม แต่ยูนิตข้าศึกไหวตัวทันเฉลียดใจเดินหลบหนีออกจากรัศมีทำลายล้างได้ทันท่วงที!`;
+    }
+
+    descEl.innerHTML = storyText;
+    overlay.style.display = 'flex';
+    postCutsceneCallback = onComplete;
+}
+
+function closeCutscene() {
+    document.getElementById('cutscene-overlay').style.display = 'none';
+    if (postCutsceneCallback) { postCutsceneCallback(); postCutsceneCallback = null; }
+}
+
+function processPreTurnArtillery(currentPlayerCode, onAllDone) {
+    let firedAny = false;
+
+    for (let r = 0; r < BOARD_ROWS; r++) {
+        for (let c = 0; c < BOARD_COLS; c++) {
+            const unit = boardState[r][c];
+            if (unit && unit.player === currentPlayerCode && unit.type === 'ART' && unit.aimingTarget) {
+                firedAny = true;
+                const targetPos = unit.aimingTarget;
+                unit.aimingTarget = null; 
+                unit.revealed = true;     
+
+                const struckUnit = boardState[targetPos.r][targetPos.c];
+                
+                triggerArtilleryStrikeCutscene(unit, struckUnit, targetPos.r, targetPos.c, function() {
+                    const logEl = document.getElementById('battle-log');
+                    let logMsg = "";
+
+                    if (struckUnit) {
+                        if (struckUnit.type === 'FLG') {
+                            if (unit.player === 1) flagCapturedWinner = '🔵 P1'; else flagCapturedWinner = '🤖 AI';
+                        }
+                        logMsg = `🚀💥 ปืนใหญ่ [${unit.player===1?'คุณ':'บอท'}] WIN: ถล่มทำลาย [${UNIT_TYPES[struckUnit.type].name}]`;
+                        boardState[targetPos.r][targetPos.c] = null;
+                        aiMemory[targetPos.r][targetPos.c] = null;
+                    } else {
+                        logMsg = `💨 ปืนใหญ่ [${unit.player===1?'คุณ':'บอท'}] MISSED: เป้าหมายขยับหลบหนีทัน`;
+                    }
+
+                    const entry = document.createElement('div'); entry.classList.add('log-entry');
+                    entry.innerHTML = logMsg; logEl.insertBefore(entry, logEl.firstChild);
+
+                    processPreTurnArtillery(currentPlayerCode, onAllDone);
+                });
+                return; 
+            }
+        }
+    }
+
+    if (!firedAny) {
+        onAllDone();
+    }
+}
+
+function executeMove(fromR, fromC, toR, toC) {
+    const attacker = boardState[fromR][fromC];
+    const defender = boardState[toR][toC];
+    const logEl = document.getElementById('battle-log');
+    
+    if (attacker.player === 1) aiMemory[toR][toC] = attacker.type; 
+
+    if (attacker.type === 'FLG' || attacker.type === 'BMB') {
+        boardState[toR][toC] = attacker; boardState[fromR][fromC] = null;
+        if (attacker.player === 1) { aiMemory[toR][toC] = attacker.type; aiMemory[fromR][fromC] = null; }
+        
+        const entry = document.createElement('div'); entry.classList.add('log-entry');
+        entry.style.color = '#8e44ad';
+        entry.innerHTML = `🛠️ 🔄 [${attacker.player===1?'คุณ':'บอท'}] ดำเนินการย้ายตำแหน่ง [${UNIT_TYPES[attacker.type].name}] ไปยังพิกัดเซฟโซนใหม่สำเร็จ`;
+        logEl.insertBefore(entry, logEl.firstChild);
+        
+        finalizeTurn();
+        return;
+    }
+
+    if (!defender) {
+        boardState[toR][toC] = attacker; boardState[fromR][fromC] = null;
+        if (attacker.player === 1) { aiMemory[toR][toC] = aiMemory[fromR][fromC]; aiMemory[fromR][fromC] = null; }
+        finalizeTurn();
+    } else {
+        attacker.revealed = true;
+        defender.revealed = true;
+
+        const result = resolveBattle(attacker, defender, toR, toC);
+        
+        triggerBattleCutscene(attacker, defender, result, function() {
+            let logMessage = "";
+            const p1IconName = attacker.player === 1 ? UNIT_TYPES[attacker.type].icon+' '+UNIT_TYPES[attacker.type].name : UNIT_TYPES[defender.type].icon+' '+UNIT_TYPES[defender.type].name;
+            const p2IconName = attacker.player === 2 ? UNIT_TYPES[attacker.type].icon+' '+UNIT_TYPES[attacker.type].name : UNIT_TYPES[defender.type].icon+' '+UNIT_TYPES[defender.type].name;
+
+            if (defender.type === 'FLG') {
+                if (attacker.player === 1) flagCapturedWinner = '🔵 P1'; else flagCapturedWinner = '🤖 AI';
+            }
+
+            if (result === 99) {
+                logMessage = `🛠️➡️🚀 [${attacker.player===1?'คุณ':'บอท'}] WIN: ทหารช่างเข้าควบคุมแท่นปืนใหญ่ศัตรูสำเร็จ!`;
+                // PATCH FIXED: ล้างสถานะหมากเก่าและสลับย้ายค่ายให้ถูกต้องแบบเด็ดขาด ป้องกันบั๊กหมากงอก
+                boardState[toR][toC] = { player: attacker.player, type: 'ART', revealed: true, aimingTarget: null };
+                boardState[fromR][fromC] = null;
+                if (attacker.player === 1) aiMemory[toR][toC] = 'ART'; else aiMemory[toR][toC] = null;
+            } 
+            else if (result === 88) {
+                logMessage = `🛠️💣 [${attacker.player===1?'คุณ':'บอท'}] WIN: ทหารช่างกู้และเปลี่ยนสีกระเบิดมาดักทางคู่ต่อสู้`;
+                boardState[toR][toC] = { player: attacker.player, type: 'BMB', revealed: true }; 
+                boardState[fromR][fromC] = null;
+                if (attacker.player === 1) aiMemory[toR][toC] = 'BMB';
+            }
+            else if (result === 1) {
+                logMessage = `💥 [${attacker.player===1?'คุณ':'บอท'}] WIN: ทำลาย [${attacker.player===1?p2IconName:p1IconName}]`;
+                boardState[toR][toC] = attacker;
+                boardState[fromR][fromC] = null;
+                if (attacker.player === 1) aiMemory[toR][toC] = attacker.type; else aiMemory[toR][toC] = null;
+            } else if (result === -1) {
+                logMessage = `🛡️ [${attacker.player===1?'บอท':'คุณ'}] WIN: ป้องกันหักล้างแนวรบ [${attacker.player===1?p1IconName:p2IconName}]`;
+                boardState[toR][toC] = defender;
+                boardState[fromR][fromC] = null;
+                if (attacker.player === 1) aiMemory[toR][toC] = null; else aiMemory[toR][toC] = defender.type;
+            } else {
+                logMessage = `💀 DRAW: แลกชีวิตดับคู่กลางสนาม [${p1IconName}] ⚔️ [${p2IconName}]`;
+                boardState[toR][toC] = null;
+                boardState[fromR][fromC] = null;
+                aiMemory[toR][toC] = null;
+            }
+            
+            const entry = document.createElement('div'); entry.classList.add('log-entry');
+            entry.innerHTML = logMessage; logEl.insertBefore(entry, logEl.firstChild);
+            
+            finalizeTurn();
+        });
+    }
+}
+
+function finalizeTurn() {
+    selectedPiece = null; validMoves = []; validArtilleryTargets = [];
+    if (checkGameOver()) return;
+    
+    turn = turn === 1 ? 2 : 1;
+    updateStatus(); renderBoard();
+    
+    if (turn === 2) {
+        setTimeout(() => {
+            processPreTurnArtillery(2, function() {
+                if (checkGameOver()) return;
+                makeAIMove();
+            });
+        }, 500);
+    } else {
+        setTimeout(() => {
+            processPreTurnArtillery(1, function() {
+                checkGameOver();
+                renderBoard();
+            });
+        }, 200);
+    }
+}
+
+function makeAIMove() {
+    let allLegalMoves = [];
+    let allArtilleryOptions = [];
+    let allAIObjectMoves = []; 
+
+    for (let r = 0; r < BOARD_ROWS; r++) {
+        for (let c = 0; c < BOARD_COLS; c++) {
+            const unit = boardState[r][c];
+            if (unit && unit.player === 2) {
+                // PATCH FIXED: ล้างอาร์เรย์ตรวจสอบก่อนคำนวณ เพื่อให้แน่ใจว่าได้ข้อมูลสดใหม่ของเทิร์นนี้จริง
+                validMoves = [];
+                validArtilleryTargets = [];
+                calculateValidActions(r, c);
+                
+                if (unit.type === 'FLG' || unit.type === 'BMB') {
+                    validMoves.forEach(mv => {
+                        allAIObjectMoves.push({ from: {r, c}, to: mv, unit: unit });
+                    });
+                } else {
+                    validArtilleryTargets.forEach(tgt => {
+                        allArtilleryOptions.push({ from: {r, c}, to: tgt, unit: unit });
+                    });
+                    validMoves.forEach(mv => {
+                        allLegalMoves.push({ from: {r, c}, to: mv, unit: unit });
+                    });
+                }
+            }
+        }
+    }
+
+    // AI ใช้สิทธิ์ย้ายวัตถุกรณีมีทหารช่างฝั่งตนเองเหลือรอดอยู่เท่านั้น
+    if (allAIObjectMoves.length > 0 && Math.random() < 0.15) {
+        let pickMove = allAIObjectMoves[Math.floor(Math.random() * allAIObjectMoves.length)];
+        executeMove(pickMove.from.r, pickMove.from.c, pickMove.to.r, pickMove.to.c);
+        return;
+    }
+
+    if (allArtilleryOptions.length > 0 && Math.random() < 0.4) {
+        let bestStrike = null; let maxStrikeScore = -999;
+        allArtilleryOptions.forEach(opt => {
+            let score = Math.random() * 5;
+            const knownOpponent = aiMemory[opt.to.r][opt.to.c];
+            if (knownOpponent) score += 25; // ล็อกเป้าดักทางแม่นยำขึ้นถ้าเคยบันทึกใน Memory
+            if (opt.to.r >= 6) score += 10;  
+            
+            if (score > maxStrikeScore) { maxStrikeScore = score; bestStrike = opt; }
+        });
+        
+        if (bestStrike && maxStrikeScore > 12) {
+            const artUnit = boardState[bestStrike.from.r][bestStrike.from.c];
+            artUnit.aimingTarget = { r: bestStrike.to.r, c: bestStrike.to.c };
+            
+            const logEl = document.getElementById('battle-log');
+            const entry = document.createElement('div'); entry.classList.add('log-entry');
+            entry.style.color = '#e74c3c';
+            entry.innerHTML = `📡 🤖 บอทซุ่มปฏิบัติการเงียบ: มีหมากปริศนาฝั่งข้าศึกยุติการขยับเพื่อเข้าสู่ระบบล็อคพิกัด...`;
+            logEl.insertBefore(entry, logEl.firstChild);
+            
+            finalizeTurn();
+            return;
+        }
+    }
+
+    if (allLegalMoves.length === 0) { turn = 1; updateStatus(); renderBoard(); return; }
+
+    let bestMove = null; let maxScore = -9999;
+    allLegalMoves.forEach(mv => {
+        let score = Math.random() * 3;
+        const target = boardState[mv.to.r][mv.to.c];
+        
+        if (target && target.player === 1) {
+            if (target.type === 'FLG') score += 500; 
+            
+            const knownType = aiMemory[mv.to.r][mv.to.c];
+            if (knownType) {
+                const testResult = resolveBattle(mv.unit, { type: knownType }, mv.to.r, mv.to.c);
+                if (testResult === 1 || testResult === 99) score += 45;
+                else if (testResult === 0) score += 10;
+                else score -= 50; 
+            } else {
+                if (mv.unit.type === 'TANK') score += 15;
+                if (mv.unit.type === 'INF') score += 10;
+            }
+        } else {
+            score += (mv.to.r - mv.from.r) * 4;
+            if (mv.unit.type === 'INF' && checkIsEntrenched(mv.to.r, mv.to.c, 2)) {
+                score += 8;
+            }
+        }
+        
+        if (score > maxScore) { maxScore = score; bestMove = mv; }
+    });
+
+    if (bestMove) {
+        executeMove(bestMove.from.r, bestMove.from.c, bestMove.to.r, bestMove.to.c);
+    } else {
+        finalizeTurn();
+    }
+}
+
+function checkGameOver() {
+    if (flagCapturedWinner) {
+        if (flagCapturedWinner.includes('P1')) {
+            announceMissionEnd('🎉 MISSION SUCCESS: ยุทธการเสร็จสิ้น คุณแทรกซึมเข้ายึดธงหลักข้าศึกสำเร็จ!');
+        } else {
+            announceMissionEnd('❌ MISSION FAILED: ฐานบัญชาการล่มสลาย ศัตรูเข้ายึดธงหลักของคุณสำเร็จ!');
+        }
+        return true;
+    }
+
+    let p1HasUnits = false, p2HasUnits = false;
+    for(let r=0; r<BOARD_ROWS; r++) {
+        for(let c=0; c<BOARD_COLS; c++) {
+            const u = boardState[r][c];
+            if(u && u.type !== 'BMB' && u.type !== 'FLG') { 
+                if(u.player === 1) p1HasUnits = true; 
+                if(u.player === 2) p2HasUnits = true; 
+            }
+        }
+    }
+    if(!p1HasUnits) { announceMissionEnd('❌ MISSION FAILED: กำลังพลรบของคุณถูกกวาดล้างจนหมดสิ้นสนาม!'); return true; }
+    if(!p2HasUnits) { announceMissionEnd('🎉 MISSION SUCCESS: กองทัพของคุณกวาดล้างกำลังรบข้าศึกจนสิ้นซาก!'); return true; }
+    return false;
+}
+
+function announceMissionEnd(msg) {
+    setTimeout(() => {
+        alert(msg); 
+        gamePhase = 'DEPLOY_P1';
+        p1Inventory = { FLG: 1, TANK: 2, ART: 2, INF: 3, ENG: 1, BMB: 2 };
+        initGame();
+    }, 150);
+}
+
+initGame();
+</script>
+</body>
+</html>
